@@ -1,8 +1,9 @@
 // Header Footer Loader - 헤더/푸터 동적 로드 + 메뉴 토글
 var HeaderFooterLoader = {
   init: function() {
-    this.loadHeader();
-    this.loadFooter();
+    // 헤더·푸터 조각이 데이터보다 늦게 오면 로고·YBS·푸터 정보가 빈 채로 남으므로
+    // 둘이 DOM 에 들어간 뒤에 매핑한다 (loadAndMapData 에서 기다린다)
+    this.layoutReady = Promise.all([this.loadHeader(), this.loadFooter()]);
     this.loadAndMapData();
 
     // 화면 크기 변경 시 snb 스크롤 인디케이터 재계산
@@ -30,7 +31,7 @@ var HeaderFooterLoader = {
 
   loadHeader: function() {
     var self = this;
-    fetch('common/header.html')
+    return fetch('common/header.html')
       .then(function(response) { return response.text(); })
       .then(function(html) {
         var wrapper = document.querySelector('.wrapper');
@@ -44,7 +45,7 @@ var HeaderFooterLoader = {
   },
 
   loadFooter: function() {
-    fetch('common/footer.html')
+    return fetch('common/footer.html')
       .then(function(response) { return response.text(); })
       .then(function(html) {
         var wrapper = document.querySelector('.wrapper');
@@ -65,12 +66,13 @@ var HeaderFooterLoader = {
     fetch('standard-template-data.json')
       .then(function(response) { return response.json(); })
       .then(function(data) {
-        // Header/Footer 매핑
-        if (typeof HeaderFooterMapper !== 'undefined') {
+        // Header/Footer 매핑 — 조각이 DOM 에 들어간 뒤에
+        self.layoutReady.then(function() {
+          if (typeof HeaderFooterMapper === 'undefined') return;
           HeaderFooterMapper.mapHeader(data);
           HeaderFooterMapper.mapFooter(data);
           HeaderFooterMapper.mapConsult(data);
-        }
+        }).catch(function(error) { console.error('Header/Footer mapping error:', error); });
 
         // enabled 필드 체크 (nearby-attractions, layout-map)
         self.checkPageEnabled(data);
@@ -222,14 +224,20 @@ var HeaderFooterLoader = {
         con3SwiperEl.swiper.destroy(true, true);
       }
 
+      var con3SlideCount = con3Container.querySelectorAll('.swiper-slide').length;
+      // 객실이 1개면 넘길 슬라이드가 없으니 < | > 버튼 묶음(.swiperNavi)을 PC·모바일 모두 숨긴다.
+      // 미리보기에서 객실 수가 바뀌어 다시 그릴 때를 위해 2개 이상이면 원래대로 되돌린다.
+      var con3Navi = con3Container.querySelector('.swiperNavi');
+      if (con3Navi) con3Navi.style.display = con3SlideCount > 1 ? '' : 'none';
+
       new Swiper(con3Container.querySelector(".swiper-container"), {
         slidesPerView: 1,
-        loop: con3Container.querySelectorAll('.swiper-slide').length > 1, // 슬라이드 부족 시 loop 비활성 (Swiper 경고 방지)
+        loop: con3SlideCount > 1, // 슬라이드 부족 시 loop 비활성 (Swiper 경고 방지)
         effect: "fade",
-        autoplay: {
+        autoplay: con3SlideCount > 1 ? {
           delay: 4000,
           disableOnInteraction: false,
-        },
+        } : false,
         navigation: {
           nextEl: con3Container.querySelector(".swiper-button-next"),
           prevEl: con3Container.querySelector(".swiper-button-prev"),
